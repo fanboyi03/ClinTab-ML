@@ -20,6 +20,7 @@ from werkzeug.exceptions import HTTPException
 
 from clintab import store
 from routes import bp, _sanitize
+from agent_routes import agent_bp
 
 
 class SafeJSONProvider(DefaultJSONProvider):
@@ -58,6 +59,7 @@ def create_app():
     app.secret_key = _secret_key()
     app.config["MAX_CONTENT_LENGTH"] = 512 * 1024 * 1024   # 512 mb uploads
     app.register_blueprint(bp)
+    app.register_blueprint(agent_bp)      # the Assistant tab
 
     # the front end always does r.json(), so api errors have to be json too
     @app.errorhandler(Exception)

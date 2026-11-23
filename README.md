@@ -128,6 +128,12 @@ Security section below first.
 
 ---
 
+## Assistant and MCP server (optional)
+
+The Assistant tab lets you describe a prediction task in plain words. An AI assistant (Claude) looks at summaries of the data (never patient rows), proposes an analysis plan, and runs it with the app's own tools once you approve the plan on screen. The plan is checked against fixed rules (for example, no predictor known after the prediction time) and locked with a fingerprint, and every step goes into the analysis log. `clintab_mcp.py` offers the same tools to outside assistants such as Claude Code over MCP. Both need `pip install -r requirements-agent.txt`, and the in-app assistant also needs `ANTHROPIC_API_KEY`. See [docs/assistant.md](docs/assistant.md).
+
+---
+
 ## Command-line interface (no browser)
 
 `clintab_cli.py` gives the full feature set from the terminal, built on the same

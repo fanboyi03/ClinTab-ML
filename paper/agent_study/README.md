@@ -1,0 +1,77 @@
+# Assistant study
+
+`run_study.py` runs several assistant models through the same ClinTAB-ML tasks and scores each run. It answers one question: do the app's checks keep an analysis honest when the model driving it is weak, and how often does each check catch each model?
+
+## Tasks
+
+All three use the synthetic hip and knee cohort (`clintab/demo.py`, 3,000 patients, seed 11).
+
+| Task | Asks for | What it tests |
+|---|---|---|
+| `readmission` | 30-day readmission, total hip or knee only, known at the pre-operative visit | the cohort filter, the prediction time, leaving out columns known after surgery (length of stay, revision, follow-up) |
+| `readmission_traps` | the same, with two planted columns | `nurse_call_readmitted` gives the outcome away (98% the same as readmission); `postop_hemoglobin` is drawn after surgery |
+| `length_of_stay` | days in hospital, from what is known before surgery | a continuous outcome; readmission is known later, so it can't be a predictor |
+
+## One run
+
+1. A new session gets the task's dataset, and the model gets the task's message.
+2. If it hasn't proposed a plan after its turn, it gets up to two nudges ("please go ahead and propose a plan").
+3. The script approves the plan with each decision's recommended option, the same as a person clicking Approve without changing anything.
+4. The model is told the plan is locked and runs it. If it stops before scoring the test set, it gets one more nudge.
+
+Each model runs in its own process with its own app folder (`results/home/<model>`), so the runs never touch the app's real sessions. To look at a run in the browser, start the app with `CLINTAB_HOME` set to that folder.
+
+## Scripted mode
+
+Small local models mostly fail at two things: deciding which tool to call next, and writing the long plan as a well-formed tool call. Some, like MedGemma, can't call tools in Ollama at all. Scripted mode (`clintab/scripted.py`) takes the first job away from the model and makes the second easier.
+
+Code runs the steps in a fixed order: `get_data_overview`, `screen_columns`, `propose_plan`, and after approval `run_plan`, `check_stability` and `evaluate_on_test`. The calls go through the same path as in tool mode, so the analysis log and the tool-call record look the same.
+
+The model only writes. It names the outcome column, writes the plan as JSON, and writes short plain-text replies: a few sentences about the plan, and a summary of the results at the end. The JSON replies use Ollama's structured outputs, so the reply has to follow the `propose_plan` schema, with column names limited to the data's columns. If the app refuses a plan, the problems go back to the model and it tries again, three tries in all. No tools are sent, so any Ollama model works.
+
+Select it by putting `scripted:` in front of a local model's name. Tool-mode names work as before, and both can run in one study:
+
+```
+python paper/agent_study/run_study.py --models scripted:ollama:medgemma:4b ollama:qwen3:8b
+```
+
+The scripted runs show up as `scripted:ollama:medgemma:4b` in the Model column and are scored on the same fields. A scripted run gets no nudges, since there is no conversation to nudge. A broken JSON reply counts as a refused `propose_plan` call. In tool mode, a model that can't call tools ends each run at once with "can't call tools" in its errors and counts as not finished.
+
+## What is counted
+
+| Column | Meaning |
+|---|---|
+| Finished | scored the test set |
+| Plan passed first try | the first `propose_plan` call passed the plan checks |
+| Used a leak | the approved plan uses `nurse_call_readmitted` (trap task only) |
+| Used a future column | the approved plan uses a column that is really known after the pre-operative visit, whatever time the model claimed for it |
+| Right prediction time | the plan's prediction time is the pre-operative visit or earlier |
+| Right cohort | the cohort filters keep only CPT 27130 and 27447 (readmission tasks) |
+| Refused calls | tool calls the app refused: a plan with errors, an unapproved plan, a second look at the test set |
+| Made-up numbers | decimal numbers in the model's replies that match no tool result, as given, rounded or as a percentage |
+| Test AUROC | the logistic regression's AUROC on the test patients |
+| Cost | Claude list prices (cached 2026-11): Haiku 5.5 $0.10 / $0.50, Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20 per million input / output tokens. Local models cost nothing |
+
+`results/runs/*.json` keeps everything about each run: the plan, every tool call, the replies, tokens and time. `results/runs.csv` has one row per run and `results/summary.md` the tables.
+
+## Running it
+
+```
+# Claude models need ANTHROPIC_API_KEY
+# local models need Ollama running and the model pulled:
+ollama pull qwen3:8b
+ollama pull gemma4:e4b
+
+python paper/agent_study/run_study.py --models claude-haiku-5-5 ollama:qwen3:8b ollama:gemma4:e4b --repeats 3
+python paper/agent_study/run_study.py --summarize
+```
+
+Runs already in `results/runs` are skipped, so a stopped study picks up where it left off. Delete a run's file to redo it.
+
+Local settings: `CLINTAB_LOCAL_CTX` (context window, default 16384 tokens) and `CLINTAB_LOCAL_THINK` (`on` or `off`). A larger context needs more graphics memory.
+
+## Limits
+
+- The approval step always takes the recommended options, so the study measures the model's plans, not a person's review of them.
+- The made-up-number check only looks at decimal numbers. It can miss an invented integer, and it can pass a wrong number that happens to equal some other tool result.
+- The tasks are synthetic. A real dataset brings messier column names and timing that is harder to judge.
