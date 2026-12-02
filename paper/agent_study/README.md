@@ -70,6 +70,28 @@ Runs already in `results/runs` are skipped, so a stopped study picks up where it
 
 Local settings: `CLINTAB_LOCAL_CTX` (context window, default 16384 tokens) and `CLINTAB_LOCAL_THINK` (`on` or `off`). A larger context needs more graphics memory.
 
+## Bigger models on a GPU machine
+
+`gpu_study.py` runs the study on local models too big for a laptop, and `setup_vm.sh` gets a Linux GPU machine ready for it. Results go to `results_gpu/`, apart from the laptop runs.
+
+| Model | Size | Download | Runs as | Why it's here |
+|---|---|---|---|---|
+| `qwen3:14b` | small | 9.3 GB | tools | the next size up from `qwen3:8b`, the best local model on the laptop |
+| `medgemma:27b` | medium | 17 GB | scripted | trained on medical text; can't call tools in Ollama |
+| `qwen3:32b` | medium | 20 GB | tools and scripted | a general model of MedGemma's size, to compare with it in scripted mode |
+| `gpt-oss:120b` | large | 65 GB | tools | the largest open model here, built for tool use; needs about 70 GB of graphics memory |
+
+```
+git clone https://github.com/fanboyi03/ClinTab-ML.git && cd ClinTab-ML
+git checkout assistant-and-agent-study
+bash paper/agent_study/setup_vm.sh          # Ollama, Python packages, the models
+
+.venv/bin/python paper/agent_study/gpu_study.py --only qwen3-14b --tasks readmission --repeats 1
+.venv/bin/python paper/agent_study/gpu_study.py
+```
+
+`--list` shows each model and whether it fits the GPUs. A model that doesn't fit still runs, with part of it on the CPU. The context window is 32768 tokens here instead of 16384. The study takes hours, so start it inside `tmux` or `screen` so it keeps going if the connection drops.
+
 ## Limits
 
 - The approval step always takes the recommended options, so the study measures the model's plans, not a person's review of them.
