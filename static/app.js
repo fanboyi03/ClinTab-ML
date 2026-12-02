@@ -2020,6 +2020,10 @@ function whoLabel(a) {
   }
   return { text: a.kind || "?", cls: "" };
 }
+// the tool an assistant called to take this step (in-app or over MCP)
+function toolTag(a) {
+  return a && a.tool ? `<span class="tool" title="Tool the assistant called">${esc(a.tool)}</span>` : "";
+}
 function whenLabel(ts) {
   if (!isNum(ts)) return "";
   return new Date(ts * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
@@ -2036,7 +2040,7 @@ function logStepSummary(e) {
   if (i.outcome) bits.push(`outcome ${i.outcome}`);
   if (i.filename) bits.push(i.filename);
   if (e.action === "confirm" && isNum(o.n_train)) bits.push(`${o.n_train} / ${o.n_val} / ${o.n_test} patients`);
-  if (e.action === "plan_locked" && o.fingerprint) bits.push(`fingerprint ${o.fingerprint.slice(0, 12)}`);
+  if (e.action === "plan_locked" && o.fingerprint) bits.push(`SHA-256 hash ${o.fingerprint.slice(0, 12)}`);
   if (o.status) bits.push(String(o.status));
   return bits.join(" · ");
 }
@@ -2049,7 +2053,7 @@ async function loadLogSteps() {
   box.innerHTML = entries.map((e, n) => {
     const who = whoLabel(e.actor);
     return `<details><summary><span class="n">${n + 1}</span><span class="t">${esc(whenLabel(e.timestamp))}</span>
-      <span class="who ${who.cls}">${esc(who.text)}</span><span class="what">${esc(LOG_STEP_LABEL[e.action] || e.action)}</span>
+      <span class="who ${who.cls}">${esc(who.text)}</span>${toolTag(e.actor)}<span class="what">${esc(LOG_STEP_LABEL[e.action] || e.action)}</span>
       <span class="sum">${esc(logStepSummary(e))}</span></summary>
       <div class="rec">${jsonBlock("What went in", e.inputs)}${jsonBlock("What came out", e.outputs)}</div></details>`;
   }).join("");
@@ -2615,6 +2619,12 @@ function liveTraining(ev) {
   $("chatLog").scrollTop = $("chatLog").scrollHeight;
 }
 
+// plots come as bare base64 (importance) or as a full data: URL (test plots);
+// prefixing a data: URL again gave an image the browser couldn't read
+function imgSrc(src) {
+  return String(src).startsWith("data:") ? src : `data:image/png;base64,${src}`;
+}
+
 function renderResultCard(title, note, models, task, images, errors) {
   let table;
   if (task === "binary") {
@@ -2636,7 +2646,7 @@ function renderResultCard(title, note, models, task, images, errors) {
   return el("div", { className: "chat-card" },
     `<h4>${esc(title)}</h4><div class="small muted">${esc(note)}</div><div class="scrollx">${table}</div>
      ${noticeList("err", errs, errs.length ? "Some models failed" : "")}
-     ${images.length ? `<div class="chat-imgs">${images.map(src => `<img src="data:image/png;base64,${src}" alt="">`).join("")}</div>` : ""}`);
+     ${images.length ? `<div class="chat-imgs">${images.map(src => `<img src="${imgSrc(src)}" alt="">`).join("")}</div>` : ""}`);
 }
 
 function renderPlanCard(rec) {
@@ -2677,7 +2687,7 @@ function renderPlanCard(rec) {
   if (locked) {
     const picks = (rec.choices || []).map(c => `${c.question} → ${c.label}`);
     if (picks.length) html += `<div class="plan-grid"><div class="k">Your choices</div><div><ul>${picks.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></div>`;
-    html += `<div class="small muted">Locked with fingerprint <code>${esc((rec.fingerprint || "").slice(0, 16))}</code>. The assistant can only run this exact plan.</div>`;
+    html += `<div class="small muted">Locked. SHA-256 hash of the approved plan: <code>${esc((rec.fingerprint || "").slice(0, 16))}</code>. The assistant can only run a plan with this exact hash.</div>`;
   } else if (rec.status === "awaiting_approval") {
     html += (p.decisions || []).map(dec => `<div class="decision" data-dec="${esc(dec.id)}">
         <div class="q">${esc(dec.question)}</div>${dec.why ? `<div class="why">${esc(dec.why)}</div>` : ""}

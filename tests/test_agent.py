@@ -173,6 +173,12 @@ def test_full_flow_propose_approve_run(home):
         assert a in acts
     by_assistant = [e for e in log if (e.get("actor") or {}).get("kind") == "assistant"]
     assert any(e["action"] == "train_model" for e in by_assistant)
+    # each assistant step names the tool that took it
+    tools = {e["action"]: e["actor"].get("tool") for e in by_assistant}
+    assert tools["plan_proposed"] == "propose_plan"
+    assert tools["train_model"] == tools["plan_run"] == "run_plan"
+    assert tools["stress_split_stability"] == "check_stability"
+    assert tools["test_model"] == "evaluate_on_test"
     assert analysis_log.verify_log(sid)["ok"]
     # the reload view keeps what the page showed, without progress ticks
     assert all(e["event"] != "tool_progress" for e in agent.load_display(sid))
@@ -498,6 +504,11 @@ def test_mcp_steps_show_on_the_assistant_tab_and_in_the_methods(home):
     assert done["check_stability"]["kind"] == "stability"
     assert done["evaluate_on_test"]["kind"] == "test" and done["evaluate_on_test"]["roc_png"]
     assert done["get_methods_text"]["text"] == text
+    # the analysis log names the MCP tool behind each step
+    mcp_steps = [e for e in analysis_log.read_log(sid)
+                 if (e.get("actor") or {}).get("via") == "MCP server"]
+    assert {e["actor"]["tool"] for e in mcp_steps} == {"propose_plan", "run_plan",
+                                                       "check_stability", "evaluate_on_test"}
 
     # the methods paragraph describes the plan and the stability check
     fp = plan.get(sid, pid)["fingerprint"]

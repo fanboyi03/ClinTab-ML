@@ -419,8 +419,14 @@ def approval_message(sid, plan_id):
             f"The final plan: {final}. Please run it.")
 
 
+def tool_actor(actor, tool):
+    """Who ran a step, with the tool that ran it, for the analysis log."""
+    return {**actor, "tool": tool}
+
+
 def _dispatch(sid, name, args, progress):
     args = args if isinstance(args, dict) else {}
+    actor = tool_actor(ACTOR, name)
 
     def need(key):
         v = args.get(key)
@@ -433,14 +439,14 @@ def _dispatch(sid, name, args, progress):
     if name == "screen_columns":
         return tools_mod.screen_columns(sid, need("outcome"), args.get("cohort_filters"))
     if name == "propose_plan":
-        return tools_mod.propose_plan(sid, args, actor=ACTOR)
+        return tools_mod.propose_plan(sid, args, actor=actor)
     if name == "run_plan":
-        return tools_mod.run_plan(sid, need("plan_id"), progress=progress, actor=ACTOR)
+        return tools_mod.run_plan(sid, need("plan_id"), progress=progress, actor=actor)
     if name == "check_stability":
         return tools_mod.check_stability(sid, need("plan_id"), model=args.get("model"),
-                                         progress=progress, actor=ACTOR)
+                                         progress=progress, actor=actor)
     if name == "evaluate_on_test":
-        return tools_mod.evaluate_on_test(sid, need("plan_id"), actor=ACTOR)
+        return tools_mod.evaluate_on_test(sid, need("plan_id"), actor=actor)
     if name == "get_methods_text":
         return tools_mod.get_methods_text(sid)
     raise tools_mod.ToolError(f"There is no tool called {name}.")

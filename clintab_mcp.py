@@ -131,7 +131,8 @@ def propose_plan(session_id: str, plan: dict) -> dict:
     the web app for the user to approve. Returns the plan_id and warnings, or
     the problems to fix."""
     out = _on_page(session_id, "propose_plan", plan,
-                   lambda: T.propose_plan(session_id, plan, actor=ACTOR))
+                   lambda: T.propose_plan(session_id, plan,
+                                          actor=agent.tool_actor(ACTOR, "propose_plan")))
     out["next"] = ("Ask the user to open the Assistant tab in ClinTAB-ML "
                    "(http://127.0.0.1:5000), review the plan and approve it. Then call "
                    f"get_plan with plan_id {out['plan_id']} to check it is locked.")
@@ -158,7 +159,8 @@ def run_plan(session_id: str, plan_id: str) -> dict:
     """Run a locked plan: cohort, split, missing data, then train and tune its
     models. Returns validation results."""
     return _on_page(session_id, "run_plan", {"plan_id": plan_id},
-                    lambda: T.run_plan(session_id, plan_id, actor=ACTOR))
+                    lambda: T.run_plan(session_id, plan_id,
+                                       actor=agent.tool_actor(ACTOR, "run_plan")))
 
 
 @server.tool()
@@ -166,7 +168,8 @@ def check_stability(session_id: str, plan_id: str, model: str | None = None) -> 
     """Retrain one of the plan's models on fresh random splits of the training
     and validation patients and report how much the results move."""
     return _on_page(session_id, "check_stability", {"plan_id": plan_id, "model": model},
-                    lambda: T.check_stability(session_id, plan_id, model=model, actor=ACTOR))
+                    lambda: T.check_stability(session_id, plan_id, model=model,
+                                              actor=agent.tool_actor(ACTOR, "check_stability")))
 
 
 @server.tool()
@@ -174,7 +177,8 @@ def evaluate_on_test(session_id: str, plan_id: str) -> dict:
     """Score the plan's models once on the held-out test patients. The test
     set then stays locked to these models."""
     return _on_page(session_id, "evaluate_on_test", {"plan_id": plan_id},
-                    lambda: T.evaluate_on_test(session_id, plan_id, actor=ACTOR))
+                    lambda: T.evaluate_on_test(session_id, plan_id,
+                                               actor=agent.tool_actor(ACTOR, "evaluate_on_test")))
 
 
 @server.tool()
